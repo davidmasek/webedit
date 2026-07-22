@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# uv lockfile (this is a plugin library, not an app)
+uv.lock
+
+# Local test scaffolding (throwaway beets library + sample media)
+test-config.yaml
+testlib/
+sample_src/
+reset-testlib.sh
+*.db
+
+# OS / editor
+.DS_Store
+*.swp

@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>webedit — beets tag editor</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --border: #e2e4e9; --text: #1c1e23;
+    --muted: #6b7280; --accent: #3b6ef2; --accent-fg: #fff;
+    --ok: #158a4a; --err: #c0392b; --shadow: 0 1px 3px rgba(0,0,0,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a; --panel: #1d2027; --border: #2c313b; --text: #e7e9ee;
+      --muted: #9aa1ac; --accent: #5b83f5; --shadow: 0 1px 3px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text);
+  }
+  header {
+    position: sticky; top: 0; z-index: 5; display: flex; align-items: center;
+    gap: 12px; padding: 12px 20px; background: var(--panel);
+    border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; cursor: pointer; }
+  header .spacer { flex: 1; }
+  main { padding: 20px; max-width: 1100px; margin: 0 auto; }
+  button {
+    font: inherit; cursor: pointer; border: 1px solid var(--border);
+    background: var(--panel); color: var(--text); padding: 7px 14px;
+    border-radius: 8px;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  button.primary:disabled { opacity: .5; cursor: default; }
+  input[type=text], input[type=number], textarea {
+    font: inherit; width: 100%; padding: 6px 8px; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--bg); color: var(--text);
+  }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  textarea { min-height: 260px; padding: 10px 12px; line-height: 1.6; resize: vertical;
+    white-space: pre-wrap; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a.link, .link { color: var(--accent); cursor: pointer; text-decoration: none; }
+  a.link:hover, .link:hover { text-decoration: underline; }
+  .filter { flex: 0 1 280px; }
+  .tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .tab { border: none; border-radius: 0; background: var(--panel); color: var(--muted); padding: 7px 14px; }
+  .tab + .tab { border-left: 1px solid var(--border); }
+  .tab.active { background: var(--accent); color: var(--accent-fg); }
+  .tab:hover:not(.active) { color: var(--text); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; cursor: pointer;
+    background: var(--bg); font-size: 13px; text-decoration: none; color: var(--text); }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .row-link { padding: 9px 4px; cursor: pointer; border-bottom: 1px solid var(--border);
+    display: flex; gap: 10px; align-items: center; color: var(--text); text-decoration: none; }
+  .row-link:last-child { border-bottom: none; }
+  .row-link:hover { color: var(--accent); }
+  .row-link .rl-sub { color: var(--muted); font-size: 12px; margin-left: auto; }
+  .row-link .t-thumb { flex: none; }
+  .varies { color: var(--err); font-size: 11px; margin-top: 3px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden; cursor: pointer; box-shadow: var(--shadow); transition: transform .08s;
+  }
+  .card:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .cover { width: 100%; aspect-ratio: 1/1; object-fit: cover; background: var(--bg);
+    display: block; color: var(--muted); }
+  .cover-ph { display: flex; align-items: center; justify-content: center; font-size: 34px; }
+  .cover-mosaic { width: 100%; aspect-ratio: 1/1; display: grid; background: var(--bg);
+    grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 1px; overflow: hidden; }
+  .cover-mosaic.one { grid-template-columns: 1fr; }
+  .cover-mosaic img, .cover-mosaic .cell { width: 100%; height: 100%; object-fit: cover;
+    background: var(--panel); }
+  .cover-mosaic .cell { display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 20px; }
+  .card .meta { padding: 8px 10px; }
+  .card .album { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .detail-head { display: flex; gap: 20px; margin-bottom: 20px; align-items: flex-start; }
+  .detail-cover { width: 200px; height: 200px; border-radius: 12px; object-fit: cover;
+    border: 1px solid var(--border); background: var(--panel); flex: none; }
+  .detail-cover.sm { width: 120px; height: 120px; }
+  .detail-head h2 { margin: 0 0 6px; font-size: 22px; }
+  .detail-head .dh-meta { color: var(--muted); }
+  .detail-head .dh-meta a { color: inherit; }
+  .detail-head .dh-meta a:hover { color: var(--accent); }
+  .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .section { background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px; margin-bottom: 18px; box-shadow: var(--shadow); }
+  .section h2 { font-size: 14px; margin: 0 0 12px; display: flex; align-items: center; gap: 10px; }
+  .section h2 .count { color: var(--muted); font-weight: 400; }
+  .toggle { margin-left: auto; font-size: 12px; color: var(--accent); background: none;
+    border: none; padding: 0; cursor: pointer; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 16px; }
+  .field label { display: block; font-size: 11px; text-transform: uppercase;
+    letter-spacing: .03em; color: var(--muted); margin-bottom: 3px; }
+  .field.dirty input, .field.dirty textarea { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .field.wide { grid-column: 1 / -1; }
+  /* Read-only value: aligned with inputs (label above, text at the same x),
+     but intentionally box-less so it reads as display, not an editable field. */
+  .ro-val { padding: 6px 9px; min-height: 33px; display: flex; align-items: center;
+    word-break: break-word; }
+  .ro-val.muted { color: var(--muted); }
+  /* Navigable read-only values (artist/album): calm text with a faint underline,
+     brightening to the accent on hover rather than shouting blue. */
+  .ro-val a { color: var(--text); text-decoration: underline;
+    text-decoration-color: var(--border); text-underline-offset: 2px; }
+  .ro-val a:hover { color: var(--accent); text-decoration-color: var(--accent); }
+  .track { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
+  .track:first-of-type { border-top: none; padding-top: 0; margin-top: 0; }
+  .track-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .track-head .t-title { font-weight: 600; font-size: 14px; flex: 1; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .cb { display: flex; align-items: center; gap: 8px; height: 32px; }
+  .cb input { width: auto; }
+  .muted { color: var(--muted); }
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px;
+    opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none;
+    box-shadow: 0 4px 16px rgba(0,0,0,.25); z-index: 20;
+    display: inline-flex; align-items: center; gap: 8px; font-weight: 500;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.ok::before { content: "✓"; color: #34d399; font-weight: 700; }
+  #toast.err::before { content: "✕"; color: #f87171; font-weight: 700; }
+  .empty { text-align: center; color: var(--muted); padding: 60px 20px; }
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 10;
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-backdrop.show { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    width: 100%; max-width: 760px; max-height: 85vh; display: flex; flex-direction: column;
+    box-shadow: 0 8px 30px rgba(0,0,0,.3);
+  }
+  .modal-head, .modal-foot { display: flex; align-items: center; gap: 10px; padding: 14px 18px; }
+  .modal-head { border-bottom: 1px solid var(--border); }
+  .modal-foot { border-top: 1px solid var(--border); }
+  .modal-sub { padding: 10px 18px 0; font-size: 12px; }
+  .modal-body { overflow-y: auto; padding: 12px 18px; }
+  .mv-album { font-weight: 600; margin: 12px 0 6px; }
+  .mv-album:first-child { margin-top: 0; }
+  .mv-row { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+    padding: 3px 0; color: var(--muted); word-break: break-all; }
+  .mv-row .to { color: var(--text); }
+  .mv-row .arrow { color: var(--accent); }
+  .t-thumb { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; flex: none;
+    background: var(--bg); border: 1px solid var(--border); }
+  .t-thumb-ph { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 16px; }
+  .track-actions { display: flex; gap: 6px; flex: none; }
+  .mini-btn { font: inherit; font-size: 11px; padding: 3px 9px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--panel); color: var(--muted); cursor: pointer; }
+  .mini-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .pick-row { padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; gap: 10px;
+    align-items: baseline; }
+  .pick-row:hover { background: var(--bg); }
+  .pick-row .pa { color: var(--muted); font-size: 12px; }
+  .pick-row.pick-new { color: var(--accent); border: 1px dashed var(--border); margin-bottom: 6px; }
+  .modal-filter { margin: 10px 18px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="logo" title="Home">webedit</h1>
+  <div id="tabs" class="tabs">
+    <button id="tab-albums" class="tab active">Albums</button>
+    <button id="tab-artists" class="tab">Artists</button>
+  </div>
+  <button id="back" style="display:none">&larr; Back</button>
+  <input class="filter" id="filter" type="text" placeholder="Filter…">
+  <span class="spacer"></span>
+  <span id="dirty" class="muted"></span>
+  <button id="organize" style="display:none">Organize files</button>
+  <button id="save" class="primary" style="display:none" disabled>Save</button>
+</header>
+<main id="main"><div class="empty">Loading…</div></main>
+<div id="toast"></div>
+
+<div id="modal-backdrop" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <strong>Organize files</strong>
+      <button id="modal-close" class="toggle" style="margin-left:auto">Close</button>
+    </div>
+    <div class="modal-sub muted">
+      Relocate files so their paths match beets' path format. This reflects all
+      library drift, not only edits made here.
+    </div>
+    <div id="modal-body" class="modal-body"></div>
+    <div class="modal-foot">
+      <span id="modal-count" class="muted"></span>
+      <span class="spacer"></span>
+      <button id="modal-apply" class="primary" disabled>Apply</button>
+    </div>
+  </div>
+</div>
+
+<div id="picker-backdrop" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <strong id="picker-title">Move</strong>
+      <button id="picker-close" class="toggle" style="margin-left:auto">Close</button>
+    </div>
+    <input class="modal-filter" id="picker-filter" type="text" placeholder="Filter…">
+    <div id="picker-body" class="modal-body"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = (s, r=document) => r.querySelector(s);
+const main = $("#main"), saveBtn = $("#save"), backBtn = $("#back"),
+      filterEl = $("#filter"), dirtyEl = $("#dirty"),
+      organizeBtn = $("#organize"), modalBackdrop = $("#modal-backdrop"),
+      modalBody = $("#modal-body"), modalCount = $("#modal-count"),
+      modalApply = $("#modal-apply"), pickerBackdrop = $("#picker-backdrop"),
+      pickerBody = $("#picker-body"), pickerFilter = $("#picker-filter"),
+      tabsEl = $("#tabs"), tabAlbums = $("#tab-albums"), tabArtists = $("#tab-artists");
+
+let albumsCache = [], artistsCache = [];
+let singletonsCount = 0, singletonCoverIds = [];
+let current = null;          // { page, ...baselines }
+let backTarget = "/albums";
+let currentHash = null, reverting = false;
+let READONLY = false;
+
+const LOADING = `<div class="empty">Loading…</div>`;
+
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+function el(tag, cls, html) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (html != null) n.innerHTML = html;
+  return n;
+}
+function toast(msg, kind) {
+  const t = $("#toast");
+  t.textContent = msg; t.className = "show " + (kind || "");
+  clearTimeout(t._t); t._t = setTimeout(() => t.className = "", 2600);
+}
+async function api(url, opts) {
+  if (opts && opts.body && typeof opts.body !== "string") {
+    opts.headers = Object.assign({ "Content-Type": "application/json" }, opts.headers);
+    opts.body = JSON.stringify(opts.body);
+  }
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error((await r.text()) || r.status);
+  return r.json();
+}
+function go(path) { location.hash = path.startsWith("/") ? path : "/" + path; }
+
+// ---- Chrome (header) ------------------------------------------------------
+function setChrome(kind, opts) {
+  opts = opts || {};
+  const overview = kind === "overview";
+  tabsEl.style.display = overview ? "" : "none";
+  filterEl.style.display = overview ? "" : "none";
+  backBtn.style.display = overview ? "none" : "";
+  organizeBtn.style.display = (overview && !READONLY) ? "" : "none";
+  saveBtn.style.display = (opts.canSave && !READONLY) ? "" : "none";
+  saveBtn.disabled = true;
+  dirtyEl.textContent = "";
+  backTarget = opts.backHash || "/albums";
+  if (overview) {
+    tabAlbums.classList.toggle("active", opts.tab === "albums");
+    tabArtists.classList.toggle("active", opts.tab === "artists");
+    filterEl.placeholder = opts.tab === "artists" ? "Filter artists…" : "Filter…";
+  }
+}
+
+// ---- Router ---------------------------------------------------------------
+async function route(hash) {
+  const parts = (hash || "albums").replace(/^\//, "").split("/");
+  const section = parts[0] || "albums";
+  const arg = parts[1] != null ? decodeURIComponent(parts[1]) : null;
+  try {
+    switch (section) {
+      case "": case "albums": await loadAlbums(); break;
+      case "artists": await loadArtists(); break;
+      case "singles": await loadSingles(); break;
+      case "album": await openAlbum(parseInt(arg, 10)); break;
+      case "artist": await openArtist(arg); break;
+      case "track": await openTrack(parseInt(arg, 10)); break;
+      default: await loadAlbums();
+    }
+  } catch (e) {
+    main.innerHTML = `<div class="empty">Failed to load: ${esc(e.message)}</div>`;
+  }
+}
+function onHashChange() {
+  if (reverting) { reverting = false; return; }
+  const target = location.hash.slice(1) || "/albums";
+  if (dirtyEl.textContent && currentHash && target !== currentHash) {
+    if (!confirm("Discard unsaved changes?")) {
+      reverting = true; location.hash = currentHash; return;
+    }
+  }
+  currentHash = target;
+  route(target);
+}
+
+// ---- Albums overview ------------------------------------------------------
+async function loadAlbums() {
+  setChrome("overview", { tab: "albums" });
+  const data = await api("/api/albums");
+  albumsCache = data.albums;
+  singletonsCount = data.singletons || 0;
+  singletonCoverIds = data.singleton_cover_ids || [];
+  current = { page: "albums" };
+  renderAlbums();
+}
+function coverImg(url, cls, ph) {
+  return `<img class="${cls}" loading="lazy" src="${url}"
+    onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'${cls} ${ph}',textContent:'♪'}))">`;
+}
+function singlesCover() {
+  const ids = singletonCoverIds;
+  if (!ids.length) return `<div class="cover cover-ph">♪</div>`;
+  const cls = ids.length === 1 ? "cover-mosaic one" : "cover-mosaic";
+  const cells = ids.slice(0, 4).map(id =>
+    `<img loading="lazy" src="/api/item/${id}/art"
+       onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'cell',textContent:'♪'}))">`
+  ).join("");
+  return `<div class="${cls}">${cells}</div>`;
+}
+function renderAlbums() {
+  const q = filterEl.value.trim().toLowerCase();
+  const list = albumsCache.filter(a =>
+    !q || (`${a.album} ${a.albumartist} ${a.year}`).toLowerCase().includes(q));
+  const showSingles = singletonsCount > 0 && (!q || "singles".includes(q));
+  if (!list.length && !showSingles) { main.innerHTML = `<div class="empty">No albums.</div>`; return; }
+  const grid = el("div", "grid");
+  if (showSingles) {
+    const card = el("div", "card", singlesCover() +
+      `<div class="meta"><div class="album">Singles</div>` +
+      `<div class="sub">album-less tracks</div>` +
+      `<div class="sub">${singletonsCount} track${singletonsCount === 1 ? "" : "s"}</div></div>`);
+    card.onclick = () => go("/singles");
+    grid.appendChild(card);
+  }
+  for (const a of list) {
+    const card = el("div", "card", coverImg(`/api/album/${a.id}/art`, "cover", "cover-ph") +
+      `<div class="meta"><div class="album">${esc(a.album) || "Untitled"}</div>` +
+      `<div class="sub">${esc(a.albumartist) || "—"}${a.year ? " · " + a.year : ""}</div>` +
+      `<div class="sub">${a.tracks} track${a.tracks === 1 ? "" : "s"}</div></div>`);
+    card.onclick = () => go("/album/" + a.id);
+    grid.appendChild(card);
+  }
+  main.innerHTML = ""; main.appendChild(grid);
+}
+
+// ---- Artists overview -----------------------------------------------------
+async function loadArtists() {
+  setChrome("overview", { tab: "artists" });
+  main.innerHTML = LOADING;
+  const data = await api("/api/artists");
+  artistsCache = data.artists;
+  current = { page: "artists" };
+  renderArtists();
+}
+function artUrl(art) {
+  if (!art) return null;
+  return art.type === "album" ? `/api/album/${art.id}/art` : `/api/item/${art.id}/art`;
+}
+function renderArtists() {
+  const q = filterEl.value.trim().toLowerCase();
+  const list = artistsCache.filter(a => !q || a.name.toLowerCase().includes(q));
+  if (!list.length) { main.innerHTML = `<div class="empty">No artists.</div>`; return; }
+  const grid = el("div", "grid");
+  for (const a of list) {
+    const url = artUrl(a.art);
+    const cover = url ? coverImg(url, "cover", "cover-ph") : `<div class="cover cover-ph">♪</div>`;
+    const parts = [];
+    if (a.albums) parts.push(`${a.albums} album${a.albums === 1 ? "" : "s"}`);
+    if (a.tracks) parts.push(`${a.tracks} track${a.tracks === 1 ? "" : "s"}`);
+    const card = el("div", "card", cover +
+      `<div class="meta"><div class="album">${esc(a.name)}</div>` +
+      `<div class="sub">${parts.join(" · ") || "—"}</div></div>`);
+    card.onclick = () => go("/artist/" + encodeURIComponent(a.name));
+    grid.appendChild(card);
+  }
+  main.innerHTML = ""; main.appendChild(grid);
+}
+
+// ---- Singles list ---------------------------------------------------------
+async function loadSingles() {
+  setChrome("detail", { backHash: "/albums", canSave: false });
+  main.innerHTML = LOADING;
+  const data = await api("/api/singletons");
+  current = { page: "singles" };
+  const wrap = el("div");
+  wrap.appendChild(el("div", "detail-head",
+    `<div><h2>Singles</h2><div class="dh-meta">${data.items.length} album-less ` +
+    `track${data.items.length === 1 ? "" : "s"}</div></div>`));
+  const sec = el("div", "section");
+  if (!data.items.length) {
+    sec.innerHTML = `<div class="muted">No singles.</div>`;
+  } else {
+    for (const it of data.items) {
+      const row = el("a", "row-link");
+      row.href = "#/track/" + it.id;
+      row.innerHTML =
+        coverImg(`/api/item/${it.id}/art`, "t-thumb", "t-thumb-ph") +
+        `<span>${esc(it.title) || "Untitled"}</span>` +
+        `<span class="rl-sub">${esc(it.artist) || "—"}</span>`;
+      sec.appendChild(row);
+    }
+  }
+  wrap.appendChild(sec);
+  main.innerHTML = ""; main.appendChild(wrap);
+}
+
+// ---- Field rendering ------------------------------------------------------
+// A "field" belongs to an owner (e.g. "album", "item:5", "artist"). Editable
+// fields become inputs; everything else is a read-only display, with artist /
+// album values rendered as navigation links.
+function readonlyValueHTML(name, val) {
+  const s = val == null ? "" : String(val);
+  if (!s.trim()) return `<div class="ro-val muted">—</div>`;
+  if (name === "artist" || name === "albumartist")
+    return `<div class="ro-val"><a href="#/artist/${encodeURIComponent(s)}">${esc(s)}</a></div>`;
+  if (name === "album" && current && current.item && current.item.album_id != null)
+    return `<div class="ro-val"><a href="#/album/${current.item.album_id}">${esc(s)}</a></div>`;
+  return `<div class="ro-val">${esc(s)}</div>`;
+}
+function renderField(owner, name, ser, labelText) {
+  const val = ser.fields[name];
+  const meta = ser.meta[name] || { kind: "str", editable: false };
+  const editable = meta.editable && !READONLY;
+  const wide = name === "lyrics";
+  const wrap = el("div", "field" + (editable ? " editable" : " ro") + (wide ? " wide" : ""));
+  wrap.dataset.name = name; wrap.dataset.owner = owner; wrap.dataset.kind = meta.kind;
+  const label = esc(labelText || name);
+  const id = ("f_" + owner + "_" + name).replace(/[^\w]/g, "_");
+  if (editable && name === "lyrics") {
+    wrap.innerHTML = `<label for="${id}">${label}</label>` +
+      `<textarea id="${id}">${esc(val == null ? "" : val)}</textarea>`;
+  } else if (editable && meta.kind === "bool") {
+    wrap.innerHTML = `<div class="cb"><input type="checkbox" id="${id}" ${val ? "checked" : ""}>` +
+      `<label for="${id}" style="margin:0">${label}</label></div>`;
+  } else if (editable) {
+    const type = (meta.kind === "int" || meta.kind === "float") ? "number" : "text";
+    const step = meta.kind === "float" ? ' step="any"' : "";
+    wrap.innerHTML = `<label for="${id}">${label}</label>` +
+      `<input type="${type}"${step} id="${id}" value="${esc(val == null ? "" : val)}">`;
+  } else {
+    wrap.innerHTML = `<label>${label}</label>` + readonlyValueHTML(name, val);
+  }
+  const inp = wrap.querySelector("input, textarea");
+  if (inp) { inp.addEventListener("input", updateDirty); inp.addEventListener("change", updateDirty); }
+  return wrap;
+}
+// Read naturally rather than alphabetically: identity fields first, the rest
+// alphabetical.
+const FIELD_ORDER = ["title", "track", "disc", "artist", "album", "albumartist",
+                     "year", "genre", "composer", "lyrics"];
+function fieldSort(a, b) {
+  const ia = FIELD_ORDER.indexOf(a), ib = FIELD_ORDER.indexOf(b);
+  if (ia !== -1 || ib !== -1) {
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    if (ia !== ib) return ia - ib;
+  }
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function defaultFieldsGrid(owner, ser, filterFn) {
+  const grid = el("div", "fields");
+  Object.keys(ser.fields).sort(fieldSort).forEach(name => {
+    const meta = ser.meta[name];
+    if (!meta || !meta.default) return;
+    if (filterFn && !filterFn(name, meta)) return;
+    grid.appendChild(renderField(owner, name, ser));
+  });
+  return grid;
+}
+
+// ---- Album page -----------------------------------------------------------
+async function openAlbum(id) {
+  setChrome("detail", { backHash: "/albums", canSave: true });
+  main.innerHTML = LOADING;
+  const data = await api(`/api/album/${id}`);
+  current = { page: "album", albumId: id, baselines: {} };
+  renderAlbumPage(data);
+}
+function renderAlbumPage(data) {
+  current.baselines = {};
+  current.baselines["album"] = data.album;
+  const a = data.album, items = data.items;
+  const wrap = el("div");
+
+  // Header
+  const aa = a.fields.albumartist;
+  const aaLink = aa ? `<a href="#/artist/${encodeURIComponent(aa)}">${esc(aa)}</a>` : "—";
+  const head = el("div", "detail-head",
+    coverImg(`/api/album/${a.id}/art`, "detail-cover", "cover-ph") +
+    `<div><h2>${esc(a.fields.album) || "Untitled album"}</h2>` +
+    `<div class="dh-meta">${aaLink}${a.fields.year ? " · " + a.fields.year : ""}</div>` +
+    `<div class="dh-meta">${items.length} track${items.length === 1 ? "" : "s"}</div></div>`);
+  wrap.appendChild(head);
+
+  // Album fields
+  const asec = el("div", "section", `<h2>Album</h2>`);
+  if (!READONLY) {
+    const b = el("button", "toggle");
+    b.textContent = "Change album artist…";
+    b.onclick = () => openArtistPicker("album", a.id);
+    $("h2", asec).appendChild(b);
+  }
+  asec.appendChild(defaultFieldsGrid("album", a));
+  wrap.appendChild(asec);
+
+  // Tracks
+  const tsec = el("div", "section",
+    `<h2>Tracks <span class="count">(${items.length})</span></h2>`);
+  items.forEach(it => {
+    current.baselines["item:" + it.id] = it;
+    const t = el("div", "track");
+    const no = it.fields.track ? `${it.fields.track}. ` : "";
+    const title = esc(no) + (esc(it.fields.title) || "Untitled");
+    const headRow = el("div", "track-head",
+      `<a class="link t-title" href="#/track/${it.id}">${title}</a>`);
+    if (!READONLY) {
+      const actions = el("span", "track-actions");
+      actions.appendChild(mkBtn("Make single", () => makeSingle(it.id)));
+      actions.appendChild(mkBtn("Move to album…", () => openMovePicker(it.id)));
+      headRow.appendChild(actions);
+    }
+    t.appendChild(headRow);
+    t.appendChild(defaultFieldsGrid("item:" + it.id, it));
+    tsec.appendChild(t);
+  });
+  wrap.appendChild(tsec);
+
+  main.innerHTML = ""; main.appendChild(wrap);
+  updateDirty();
+}
+
+// ---- Track page -----------------------------------------------------------
+async function openTrack(id) {
+  setChrome("detail", { canSave: true });
+  main.innerHTML = LOADING;
+  const data = await api(`/api/item/${id}`);
+  const it = data.item;
+  backTarget = it.album_id != null ? "/album/" + it.album_id : "/singles";
+  current = { page: "track", itemId: id, item: it, showAll: false, baselines: {} };
+  renderTrackPage(it);
+}
+function renderTrackPage(it) {
+  current.item = it;
+  current.baselines = { item: it };
+  const f = it.fields;
+  const wrap = el("div");
+
+  // Header
+  const artist = f.artist;
+  const artistLink = artist ? `<a href="#/artist/${encodeURIComponent(artist)}">${esc(artist)}</a>` : "—";
+  const albumLink = it.album_id != null
+    ? `<a href="#/album/${it.album_id}">${esc(f.album) || "Untitled album"}</a>`
+    : `<span class="muted">Single</span>`;
+  const head = el("div", "detail-head",
+    coverImg(`/api/item/${it.id}/art`, "detail-cover sm", "cover-ph") +
+    `<div><h2>${esc(f.title) || "Untitled"}</h2>` +
+    `<div class="dh-meta">${artistLink} · ${albumLink}</div></div>`);
+  if (!READONLY) {
+    const actions = el("div", "detail-actions");
+    if (it.album_id != null) actions.appendChild(mkBtnP("Make single", () => makeSingle(it.id)));
+    actions.appendChild(mkBtnP("Move to album…", () => openMovePicker(it.id)));
+    actions.appendChild(mkBtnP("Change artist…", () => openArtistPicker("item", it.id)));
+    $("div", head).appendChild(actions);
+  }
+  wrap.appendChild(head);
+
+  // Editable fields (title, track, genre, year …) — lyrics handled separately.
+  const fsec = el("div", "section", `<h2>Track</h2>`);
+  fsec.appendChild(defaultFieldsGrid("item", it, (name, meta) => meta.editable && name !== "lyrics"));
+  wrap.appendChild(fsec);
+
+  // Lyrics
+  const lsec = el("div", "section", `<h2>Lyrics</h2>`);
+  lsec.appendChild(renderField("item", "lyrics", it, "lyrics"));
+  wrap.appendChild(lsec);
+
+  // Show all fields (read-only)
+  const allsec = el("div", "section");
+  const toggle = el("button", "toggle", current.showAll ? "hide" : "show all fields");
+  const h = el("h2", null, `All fields <span class="count">(read-only)</span>`);
+  h.appendChild(toggle);
+  allsec.appendChild(h);
+  toggle.onclick = () => { current.showAll = !current.showAll; renderTrackPage(current.item); };
+  if (current.showAll) {
+    const grid = el("div", "fields");
+    Object.keys(it.fields).sort(fieldSort).forEach(name => {
+      const meta = it.meta[name] || {};
+      if (meta.editable) return;   // editable ones are shown above
+      grid.appendChild(renderField("item", name, { fields: it.fields, meta: { [name]: Object.assign({}, meta, { editable: false }) } }));
+    });
+    allsec.appendChild(grid);
+  }
+  wrap.appendChild(allsec);
+
+  main.innerHTML = ""; main.appendChild(wrap);
+  updateDirty();
+}
+
+// ---- Artist page ----------------------------------------------------------
+async function openArtist(name) {
+  setChrome("detail", { backHash: "/artists", canSave: true });
+  main.innerHTML = LOADING;
+  const data = await api(`/api/artist?name=${encodeURIComponent(name)}`);
+  current = {
+    page: "artist", name: data.name, art: data.art,
+    albums: data.albums, tracks: data.tracks,
+    varies: { sort: data.sort_varies, mb_id: data.mb_varies },
+    baselines: {},
+  };
+  current.baselines["artist"] = {
+    fields: { name: data.name, sort: data.sort, mb_id: data.mb_id },
+    meta: {
+      name: { kind: "str", editable: true },
+      sort: { kind: "str", editable: true },
+      mb_id: { kind: "str", editable: true },
+    },
+  };
+  renderArtistPage();
+}
+function renderArtistPage() {
+  const a = current, ser = a.baselines["artist"];
+  const nAlbums = a.albums.length, nTracks = a.tracks.length;
+  const wrap = el("div");
+
+  const url = artUrl(a.art);
+  const cover = url ? coverImg(url, "detail-cover", "cover-ph") : "";
+  wrap.appendChild(el("div", "detail-head", cover +
+    `<div><h2>${esc(a.name)}</h2>` +
+    `<div class="dh-meta">${nAlbums} album${nAlbums === 1 ? "" : "s"} as album artist · ` +
+    `${nTracks} track${nTracks === 1 ? "" : "s"} as artist</div></div>`));
+
+  const sec = el("div", "section",
+    `<h2>Artist</h2><div class="muted" style="margin:-6px 0 12px;font-size:12px">` +
+    `Editing these updates every album and track under this artist, keeping the ` +
+    `name, sort name and MusicBrainz ID in sync.</div>`);
+  const grid = el("div", "fields");
+  const specs = [["name", "name"], ["sort", "sort name"], ["mb_id", "MusicBrainz artist ID"]];
+  for (const [key, label] of specs) {
+    const fld = renderField("artist", key, ser, label);
+    if (a.varies[key]) fld.appendChild(el("div", "varies",
+      "varies across occurrences — saving sets one value for all"));
+    grid.appendChild(fld);
+  }
+  sec.appendChild(grid);
+  wrap.appendChild(sec);
+
+  if (nAlbums) {
+    const s = el("div", "section", `<h2>Albums <span class="count">(${nAlbums})</span></h2>`);
+    const chips = el("div", "chips");
+    for (const al of a.albums) {
+      const chip = el("a", "chip");
+      chip.href = "#/album/" + al.id;
+      chip.textContent = (al.album || "Untitled") + (al.year ? ` · ${al.year}` : "");
+      chips.appendChild(chip);
+    }
+    s.appendChild(chips); wrap.appendChild(s);
+  }
+  if (nTracks) {
+    const s = el("div", "section", `<h2>Tracks <span class="count">(${nTracks})</span></h2>`);
+    for (const t of a.tracks) {
+      const row = el("a", "row-link");
+      row.href = "#/track/" + t.id;
+      row.innerHTML = `<span>${esc(t.title) || "Untitled"}</span>` +
+        `<span class="rl-sub">${esc(t.album) || "single"}</span>`;
+      s.appendChild(row);
+    }
+    wrap.appendChild(s);
+  }
+
+  main.innerHTML = ""; main.appendChild(wrap);
+  updateDirty();
+}
+
+// ---- Dirty tracking + save ------------------------------------------------
+function fieldControls() { return document.querySelectorAll(".field.editable"); }
+function ctrlOf(f) { return f.querySelector("input, textarea"); }
+function curValue(f) {
+  const el = ctrlOf(f);
+  return f.dataset.kind === "bool" ? el.checked : el.value;
+}
+function baseOf(f) {
+  const b = current.baselines[f.dataset.owner];
+  return b ? b.fields[f.dataset.name] : undefined;
+}
+function isChanged(f) {
+  const cur = curValue(f), base = baseOf(f);
+  if (f.dataset.kind === "bool") return cur !== !!base;
+  return String(cur) !== String(base == null ? "" : base);
+}
+function updateDirty() {
+  let n = 0;
+  fieldControls().forEach(f => { const ch = isChanged(f); f.classList.toggle("dirty", ch); if (ch) n++; });
+  dirtyEl.textContent = n ? `${n} unsaved change${n === 1 ? "" : "s"}` : "";
+  saveBtn.disabled = n === 0;
+}
+async function save() {
+  if (!current) return;
+  if (current.page === "album") return saveAlbum();
+  if (current.page === "track") return saveTrack();
+  if (current.page === "artist") return saveArtist();
+}
+async function saveAlbum() {
+  const album = {}, items = {};
+  fieldControls().forEach(f => {
+    if (!isChanged(f)) return;
+    const owner = f.dataset.owner, name = f.dataset.name, val = curValue(f);
+    if (owner === "album") album[name] = val;
+    else { const id = parseInt(owner.slice(5), 10); (items[id] = items[id] || { id })[name] = val; }
+  });
+  saveBtn.disabled = true;
+  try {
+    const fresh = await api(`/api/album/${current.albumId}`,
+      { method: "PATCH", body: { album, items: Object.values(items) } });
+    renderAlbumPage(fresh); toast("Saved", "ok");
+  } catch (e) { toast("Save failed: " + e.message, "err"); updateDirty(); }
+}
+async function saveTrack() {
+  const item = {};
+  fieldControls().forEach(f => { if (isChanged(f)) item[f.dataset.name] = curValue(f); });
+  saveBtn.disabled = true;
+  try {
+    const fresh = await api(`/api/item/${current.itemId}`, { method: "PATCH", body: { item } });
+    current.item = fresh.item; renderTrackPage(fresh.item); toast("Saved", "ok");
+  } catch (e) { toast("Save failed: " + e.message, "err"); updateDirty(); }
+}
+async function saveArtist() {
+  const b = current.baselines["artist"].fields;
+  const vals = {};
+  fieldControls().forEach(f => { vals[f.dataset.name] = ctrlOf(f).value; });
+  saveBtn.disabled = true;
+  try {
+    const res = await api("/api/artist", {
+      method: "PATCH",
+      body: { old_name: current.name, name: vals.name, sort: vals.sort, mb_id: vals.mb_id },
+    });
+    toast("Saved", "ok");
+    const enc = "/artist/" + encodeURIComponent(res.name);
+    if (("#" + enc) !== location.hash) { currentHash = enc; history.replaceState(null, "", "#" + enc); }
+    openArtist(res.name);
+  } catch (e) { toast("Save failed: " + e.message, "err"); updateDirty(); }
+}
+
+// ---- Reassign: make single / move to album / change artist ----------------
+function mkBtn(label, onClick) {
+  const b = el("button", "mini-btn"); b.textContent = label; b.onclick = onClick; return b;
+}
+function mkBtnP(label, onClick) {
+  const b = el("button"); b.textContent = label; b.onclick = onClick; return b;
+}
+function guardDirty() {
+  if (dirtyEl.textContent) { toast("Save or discard changes first", "err"); return false; }
+  return true;
+}
+async function afterReassign() {
+  if (current.page === "track") { try { await openTrack(current.itemId); } catch (e) { go("/albums"); } return; }
+  if (current.page === "album") { try { await openAlbum(current.albumId); } catch (e) { go("/albums"); } return; }
+  if (current.page === "singles") loadSingles();
+}
+async function reassign(itemId, target) {
+  try {
+    await api(`/api/item/${itemId}/reassign`, { method: "POST", body: { target } });
+    toast(target === "single" ? "Made single" : "Moved", "ok");
+    await afterReassign();
+  } catch (e) { toast("Failed: " + e.message, "err"); }
+}
+function trackTitleOf(itemId) {
+  if (current.page === "track" && current.itemId === itemId)
+    return current.item.fields.title || "";
+  const b = current.baselines && current.baselines["item:" + itemId];
+  return b ? (b.fields.title || "") : "";
+}
+function named(itemId) {
+  const t = trackTitleOf(itemId);
+  return t ? `“${t}”` : "this track";
+}
+async function makeSingle(itemId) {
+  if (!guardDirty()) return;
+  if (!confirm(`Make ${named(itemId)} a single? It will be detached from its album.`)) return;
+  await reassign(itemId, "single");
+}
+async function setArtist(kind, id, name) {
+  try {
+    const url = kind === "album" ? `/api/album/${id}/set-artist` : `/api/item/${id}/set-artist`;
+    const fresh = await api(url, { method: "POST", body: { name } });
+    toast("Artist updated", "ok");
+    if (kind === "album") renderAlbumPage(fresh);
+    else { current.item = fresh.item; renderTrackPage(fresh.item); }
+  } catch (e) { toast("Failed: " + e.message, "err"); }
+}
+
+// ---- Generic picker modal -------------------------------------------------
+let pickerCfg = null, pickerItems = [];
+function closePicker() { pickerBackdrop.classList.remove("show"); pickerCfg = null; }
+async function openPicker(cfg) {
+  pickerCfg = cfg;
+  $("#picker-title").textContent = cfg.title;
+  pickerFilter.value = ""; pickerFilter.placeholder = cfg.placeholder || "Filter…";
+  pickerBackdrop.classList.add("show");
+  pickerBody.innerHTML = LOADING;
+  try { pickerItems = await cfg.load(); renderPicker(); pickerFilter.focus(); }
+  catch (e) { pickerBody.innerHTML = `<div class="empty">Failed: ${esc(e.message)}</div>`; }
+}
+function renderPicker() {
+  const cfg = pickerCfg;
+  if (!cfg) return;
+  const raw = pickerFilter.value.trim();
+  const q = raw.toLowerCase();
+  const list = pickerItems.filter(it => !q || cfg.match(it, q));
+  pickerBody.innerHTML = "";
+  if (cfg.onNew && raw) {
+    const exact = pickerItems.some(it => cfg.name(it).toLowerCase() === q);
+    if (!exact) {
+      const row = el("div", "pick-row pick-new", `<span>${cfg.newLabel(raw)}</span>`);
+      row.onclick = () => { closePicker(); cfg.onNew(raw); };
+      pickerBody.appendChild(row);
+    }
+  }
+  if (!list.length && !pickerBody.children.length) {
+    pickerBody.innerHTML = `<div class="empty">No matches.</div>`; return;
+  }
+  for (const it of list) {
+    const row = el("div", "pick-row",
+      `<span>${esc(cfg.label(it))}</span><span class="pa">${esc(cfg.sub(it))}</span>`);
+    row.onclick = () => { closePicker(); cfg.onPick(it); };
+    pickerBody.appendChild(row);
+  }
+}
+function openMovePicker(itemId) {
+  if (!guardDirty()) return;
+  const curAlbum = current.page === "album" ? current.albumId
+    : (current.page === "track" ? current.item.album_id : null);
+  openPicker({
+    title: "Move to album", placeholder: "Filter albums…",
+    load: async () => (await api("/api/albums")).albums.filter(a => a.id !== curAlbum),
+    match: (a, q) => (`${a.album} ${a.albumartist}`).toLowerCase().includes(q),
+    name: a => a.album || "", label: a => a.album || "Untitled",
+    sub: a => `${a.albumartist || "—"}${a.year ? " · " + a.year : ""}`,
+    onPick: a => {
+      if (!confirm(`Move ${named(itemId)} to “${a.album || "Untitled"}”?`)) return;
+      reassign(itemId, a.id);
+    },
+  });
+}
+function openArtistPicker(kind, id) {
+  if (!guardDirty()) return;
+  openPicker({
+    title: "Change artist", placeholder: "Filter or type a new artist…",
+    load: async () => (await api("/api/artists")).artists,
+    match: (a, q) => a.name.toLowerCase().includes(q),
+    name: a => a.name, label: a => a.name,
+    sub: a => [a.albums ? `${a.albums} album${a.albums === 1 ? "" : "s"}` : "",
+               a.tracks ? `${a.tracks} track${a.tracks === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "),
+    onPick: a => setArtist(kind, id, a.name),
+    newLabel: t => `Set artist to “${esc(t)}”`,
+    onNew: t => setArtist(kind, id, t),
+  });
+}
+
+// ---- Organize files -------------------------------------------------------
+function closeModal() { modalBackdrop.classList.remove("show"); }
+async function openOrganize() {
+  modalBackdrop.classList.add("show");
+  modalBody.innerHTML = `<div class="empty">Scanning library…</div>`;
+  modalCount.textContent = ""; modalApply.disabled = true;
+  try {
+    const data = await api("/api/pending-moves");
+    if (!data.count) {
+      modalBody.innerHTML = `<div class="empty">Everything is already organized.</div>`; return;
+    }
+    modalBody.innerHTML = data.albums.map(a => {
+      const rows = a.moves.map(m =>
+        `<div class="mv-row">${esc(m.from)} <span class="arrow">→</span> ` +
+        `<span class="to">${esc(m.to)}</span></div>`).join("");
+      return `<div class="mv-album">${esc(a.albumartist) || "—"} — ${esc(a.album) || "Untitled"}</div>${rows}`;
+    }).join("");
+    modalCount.textContent = `${data.count} file${data.count === 1 ? "" : "s"} to move`;
+    modalApply.disabled = false; modalApply.textContent = `Apply (${data.count})`;
+  } catch (e) { modalBody.innerHTML = `<div class="empty">Failed: ${esc(e.message)}</div>`; }
+}
+async function applyOrganize() {
+  modalApply.disabled = true; modalApply.textContent = "Applying…";
+  try {
+    const res = await api("/api/apply-moves", { method: "POST" });
+    closeModal();
+    if (res.errors && res.errors.length) toast(`Moved ${res.moved_files}, ${res.errors.length} failed`, "err");
+    else toast(`Moved ${res.moved_files} file${res.moved_files === 1 ? "" : "s"}`, "ok");
+    if (current && current.page === "albums") loadAlbums();
+  } catch (e) { toast("Organize failed: " + e.message, "err"); modalApply.disabled = false; }
+}
+
+// ---- Wiring ---------------------------------------------------------------
+saveBtn.onclick = save;
+organizeBtn.onclick = openOrganize;
+modalApply.onclick = applyOrganize;
+$("#modal-close").onclick = closeModal;
+modalBackdrop.onclick = e => { if (e.target === modalBackdrop) closeModal(); };
+$("#picker-close").onclick = closePicker;
+pickerFilter.oninput = renderPicker;
+pickerBackdrop.onclick = e => { if (e.target === pickerBackdrop) closePicker(); };
+$("#logo").onclick = () => go("/albums");
+tabAlbums.onclick = () => go("/albums");
+tabArtists.onclick = () => go("/artists");
+backBtn.onclick = () => go(backTarget);
+filterEl.oninput = () => {
+  if (current && current.page === "artists") renderArtists();
+  else if (current && current.page === "albums") renderAlbums();
+};
+window.addEventListener("hashchange", onHashChange);
+window.addEventListener("beforeunload", e => {
+  if (dirtyEl.textContent) { e.preventDefault(); e.returnValue = ""; }
+});
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+    if (saveBtn.style.display !== "none" && !saveBtn.disabled) { e.preventDefault(); save(); }
+    return;
+  }
+  if (e.key === "Escape") {
+    if (modalBackdrop.classList.contains("show")) return closeModal();
+    if (pickerBackdrop.classList.contains("show")) return closePicker();
+    if (backBtn.style.display !== "none") go(backTarget);
+  }
+});
+
+(async () => {
+  try {
+    const cfg = await api("/api/config");
+    READONLY = !!cfg.readonly;
+    if (READONLY) $("#logo").insertAdjacentHTML("afterend",
+      `<span class="muted" style="font-size:12px">read-only</span>`);
+  } catch (e) { /* default to editable */ }
+  onHashChange();
+})();
+</script>
+</body>
+</html>

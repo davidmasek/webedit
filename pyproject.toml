@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "beets-webedit"
+version = "0.1.0"
+description = "A web GUI for beets to view and edit tags (with album cover art)."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "beets>=2",
+    "flask>=2",
+]
+
+[project.urls]
+Homepage = "https://github.com/davidmasek/webedit"
+
+# beetsplug is a PEP 420 implicit namespace package shared with beets' own
+# bundled plugins. We must NOT ship a beetsplug/__init__.py: that would turn
+# the namespace into a regular package and shadow beets' bundled plugins.
+[tool.setuptools.packages.find]
+include = ["beetsplug*"]
+namespaces = true
+
+[tool.setuptools.package-data]
+"beetsplug.webedit" = ["static/*"]
